@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code Scanner</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <style>
+       /* General styles for all screen sizes */
+body {
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    background-color: #f4f4f4;
+}
+
+video {
+    width: 100%;
+    height: auto;
+    max-width: 600px; /* Maximum width for larger screens */
+    border: 2px solid #ddd;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    border-radius: 10px;
+}
+
+#output {
+    font-size: 18px;
+    color: green;
+    font-weight: bold;
+    margin-top: 20px;
+    text-align: center;
+}
+
+/* Styles for mobile devices */
+@media (max-width: 600px) {
+    video {
+        width: 90%;
+    }
+
+    #output {
+        font-size: 16px;
+    }
+}
+
+/* Styles for tablets */
+@media (min-width: 600px) and (max-width: 900px) {
+    video {
+        width: 85%;
+    }
+
+    #output {
+        font-size: 18px;
+    }
+}
+
+/* Styles for larger devices */
+@media (min-width: 900px) {
+    video {
+        width: 80%;
+    }
+
+    #output {
+        font-size: 20px;
+    }
+}
+
+        /* Hamburger Menu Icon */
+        .hamburger {
+            font-size: 2rem;
+            cursor: pointer;
+            margin: 10px;
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 2000;
+        }
+
+        /* Sidebar Styling */
+        .sidebar {
+            position: fixed;
+            top: 0;
+            left: -100%;
+            height: 100%;
+            width: 100vw;
+            background-color:#007bff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            transition: left 0.4s ease;
+            z-index: 1500;
+        }
+
+        .sidebar.active {
+            left: 0;
+        }
+
+        .nav-links a {
+            color: white;
+            padding: 20px;
+            margin: 10px 0;
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 1.5rem;
+            font-family: 'Poppins', sans-serif;
+            text-align: center;
+            width: 100%;
+            transition: background 0.3s, padding 0.3s, transform 0.3s ease;
+            position: relative;
+        }
+
+        /* Modern Hover Animation */
+        .nav-links a::before {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: #fff;
+            transform: scaleX(0);
+            transform-origin: right;
+            transition: transform 0.3s ease;
+        }
+
+        .nav-links a:hover::before {
+            transform: scaleX(1);
+            transform-origin: left;
+        }
+
+        .nav-links a:hover {
+            background-color: #369ee4;
+            border-radius: 5px;
+            transform: translateY(-5px);
+        }
+        
+    </style>
+</head>
+<body>
+
+    <!-- Hamburger Icon -->
+<div class="hamburger">
+    <i class="fas fa-bars"></i>
+</div>
+
+<!-- Sidebar Menu -->
+<div class="sidebar">
+    <div class="nav-links">
+        <a href="student_profile.php">Profile</a><br><br><br><br><br>
+        <a href="qr-scanner.html">QR Scanner</a><br><br><br><br><br>
+        <a href="Assignments.php">Assignments</a><br><br><br><br><br>
+        <a href="download_lecture_materials.php">Lecture Materials</a><br><br><br><br><br>
+        <a href="notice_board.php">Notice Board</a><br><br><br><br><br>
+        <a href="studentAnalysis.php">Attendance Analysis</a><br><br><br><br><br>
+        <a href="../login/login.php">Logout</a>
+    </div>
+</div>
+
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas" style="display:none;"></canvas>
+    <div id="output">Scan a QR code</div>
+
+    <form id="qrForm" action="process-qr-scan.php" method="POST">
+        <input type="hidden" id="qr_data" name="qr_data">
+        <input type="hidden" id="geoLocation" name="geoLocation">
+    </form>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const output = document.getElementById('output');
+        const ctx = canvas.getContext('2d');
+
+        // Function to get student's geolocation
+        function getGeolocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(function(position) {
+                    document.getElementById('geoLocation').value = position.coords.latitude + ',' + position.coords.longitude;
+                }, function(error) {
+                    alert("Error getting location: " + error.message);
+                });
+            } else {
+                alert("Geolocation is not supported by this browser.");
+            }
+        }
+
+        // Request camera permissions and start video feed
+        async function requestCameraPermissions() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                video.srcObject = stream;
+                video.play();
+                tick(); // start the QR scanning process
+            } catch (error) {
+                console.error("Camera access denied or not supported", error);
+                alert("Please enable camera permissions in your browser settings.");
+            }
+        }
+
+        // Continuously scan the video stream for QR codes
+        function tick() {
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);           
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const code = jsQR(imageData.data, imageData.width, imageData.height);
+                if (code) {
+                    console.log("QR Code content:", code.data); // Debug QR code content
+                    output.innerText = 'QR Code detected: ${code.data}';
+                    document.getElementById('qr_data').value = code.data; // Store QR data in the hidden field
+
+                    // Automatically submit the form to process-qr-scan.php
+                    document.getElementById('qrForm').submit();
+                    header("Location: process-qr-scan.php");
+                } else {
+                    output.innerText = "No QR code detected.";
+                }
+            }
+            requestAnimationFrame(tick); // Continue scanning
+        }
+
+        // Start scanning and get location when the page loads
+        getGeolocation();
+        requestCameraPermissions();
+    </script>
+
+<script>
+    // Toggle Sidebar
+    const hamburger = document.querySelector('.hamburger');
+    const sidebar = document.querySelector('.sidebar');
+
+    hamburger.addEventListener('click', function() {
+        sidebar.classList.toggle('active');
+    });
+</script>
+
+</body>
+</html>

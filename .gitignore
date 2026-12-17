@@ -1,0 +1,13 @@
+# user-uploaded and generated content
+main/Student/submissions/*
+main/Teacher/lecture_materials/*
+main/Management/notices/*
+main/qrcodes/*
+!main/**/.gitkeep
+
+# local config and secrets
+.env
+.vscode/
+*.log
+
+main/Teacher/uploads/*
