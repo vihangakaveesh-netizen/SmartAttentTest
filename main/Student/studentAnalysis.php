@@ -17,16 +17,8 @@ if ($student_id == 0) {
 
 // Include the database connection
 function connectDB() {
-    $servername = "localhost";
-    $username = "root";
-    $password = "";
-    $dbname = "smartattendtest";
-
-    $conn = new mysqli($servername, $username, $password, $dbname);
-    if ($conn->connect_error) {
-        die("Connection failed: " . $conn->connect_error);
-    }
-    return $conn;
+    require_once __DIR__ . '/../db.php';
+    return getDbConnection();
 }
 
 // Fetch the student's attendance data along with session details for their module

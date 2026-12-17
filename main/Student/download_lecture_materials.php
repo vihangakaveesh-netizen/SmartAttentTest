@@ -9,20 +9,8 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'student') {
 
 // Function to connect to the database
 function connectDB() {
-    $servername = "localhost";
-    $username = "root";
-    $password = "";
-    $dbname = "smartattendtest";
-
-    // Create connection
-    $conn = new mysqli($servername, $username, $password, $dbname);
-
-    // Check connection
-    if ($conn->connect_error) {
-        die("Connection failed: " . $conn->connect_error);
-    }
-
-    return $conn;
+    require_once __DIR__ . '/../db.php';
+    return getDbConnection();
 }
 
 // Retrieve the logged-in student's details (StudentID and ModuleID)

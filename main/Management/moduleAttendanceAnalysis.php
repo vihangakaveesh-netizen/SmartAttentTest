@@ -1,16 +1,7 @@
 <?php
 // Database connection
-$host = 'localhost'; // Change as necessary
-$user = 'root';
-$password = '';
-$dbname = 'smartattendtest'; // Update with your database name
-
-$conn = new mysqli($host, $user, $password, $dbname);
-
-// Check for connection error
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
-}
+require_once __DIR__ . '/../db.php';
+$conn = getDbConnection();
 
 // Get the module ID from the URL (or session or form submission)
 $module_id = isset($_GET['module_id']) ? intval($_GET['module_id']) : 0;

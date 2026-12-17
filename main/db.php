@@ -1,18 +1,32 @@
 <?php
-// Database credentials
-$host = getenv('DB_HOST') !== false ? getenv('DB_HOST') : 'localhost';
-$db_name = getenv('DB_NAME') !== false ? getenv('DB_NAME') : 'smartattendtest';
-$username = getenv('DB_USER') !== false ? getenv('DB_USER') : 'root';
-$password = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';
+if (!function_exists('getDbConnection')) {
+    function getDbConnection(): mysqli
+    {
+        $host = getenv('DB_HOST') !== false ? getenv('DB_HOST') : 'localhost';
+        $port = getenv('DB_PORT') !== false ? (int) getenv('DB_PORT') : 3306;
+        $dbName = getenv('DB_NAME') !== false ? getenv('DB_NAME') : 'smartattendtest';
+        $username = getenv('DB_USER') !== false ? getenv('DB_USER') : 'root';
+        $password = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';
+        $useSsl = strtolower((string) getenv('DB_SSL')) === 'true';
 
-// Create a connection to the MySQL database using MySQLi
-$conn = new mysqli($host, $username, $password, $db_name);
+        $conn = mysqli_init();
+        if ($conn === false) {
+            die('Database initialization failed.');
+        }
 
-// Check connection
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
+        $flags = 0;
+        if ($useSsl) {
+            $conn->ssl_set(null, null, null, null, null);
+            $flags = MYSQLI_CLIENT_SSL;
+        }
+
+        if (!$conn->real_connect($host, $username, $password, $dbName, $port, null, $flags)) {
+            die('Connection failed: ' . $conn->connect_error);
+        }
+
+        return $conn;
+    }
 }
 
-// Connection was successful
-// echo "Connected successfully";
+$conn = getDbConnection();
 ?>

@@ -3,21 +3,8 @@ session_start();
 
 // Function to connect to the database
 function connectDB() {
-    $servername = "localhost";
-    $username = "root";
-    $password = "";
-    $dbname = "smartattendtest";
-
-    // Create a new connection object
-    $conn = new mysqli($servername, $username, $password, $dbname);
-
-    // Check if connection is successful
-    if ($conn->connect_error) {
-        die("Connection failed: " . $conn->connect_error);
-    }
-
-    // Return the connection object
-    return $conn;
+    require_once __DIR__ . '/../db.php';
+    return getDbConnection();
 }
 
 // Call connectDB function to get the connection
