@@ -1,9 +1,9 @@
 <?php
 // Database credentials
-$host = 'localhost'; // Usually 'localhost' if you're running locally
-$db_name = 'smartattendtest'; // The name of your database
-$username = 'root'; // Your database username
-$password = ''; // Your database password
+$host = getenv('DB_HOST') !== false ? getenv('DB_HOST') : 'localhost';
+$db_name = getenv('DB_NAME') !== false ? getenv('DB_NAME') : 'smartattendtest';
+$username = getenv('DB_USER') !== false ? getenv('DB_USER') : 'root';
+$password = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';
 
 // Create a connection to the MySQL database using MySQLi
 $conn = new mysqli($host, $username, $password, $db_name);

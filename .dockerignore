@@ -1,0 +1,8 @@
+.git/
+.vscode/
+.env
+main/qrcodes/*
+main/Student/submissions/*
+main/Teacher/lecture_materials/*
+main/Teacher/uploads/*
+main/Management/notices/*
