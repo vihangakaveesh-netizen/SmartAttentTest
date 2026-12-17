@@ -23,3 +23,5 @@ services:
         sync: false
       - key: SMTP_PASSWORD
         sync: false
+      - key: QR_HMAC_SECRET
+        generateValue: true

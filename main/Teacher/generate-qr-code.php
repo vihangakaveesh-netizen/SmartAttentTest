@@ -2,8 +2,9 @@
 // generate-qr-code.php
 session_start();
 
-// Database connection
+// Database connection & security helpers
 include '../db.php';
+include '../security.php';
 
 // Ensure the teacher is logged in
 if ($_SESSION['role'] != 'teacher') {
@@ -34,13 +35,13 @@ $stmt->bind_param("iii", $teacher_id, $module_id, $lab_id);
 if ($stmt->execute()) {
     $session_id = $stmt->insert_id; // Get the newly created SessionID
 
-    // Generate QR code data with SessionID
-    $qr_data = [
+    // Generate HMAC-signed rotating QR code data (120s TTL)
+    $qr_data = signQrPayload([
         'module_id' => $module_id,
         'lab_id' => $lab_id,
-        'session_id' => $session_id, // Include the SessionID
-        'timestamp' => date('Y-m-d H:i:s')
-    ];
+        'session_id' => $session_id,
+        'timestamp' => date('Y-m-d H:i:s'),
+    ], 120);
 
     // Log QR data for debugging
     error_log("QR Data for Code: " . json_encode($qr_data));

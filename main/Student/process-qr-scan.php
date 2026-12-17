@@ -1,6 +1,7 @@
 <?php
 session_start(); // Start the session
 include '../db.php'; // Include database connection
+include '../security.php';
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
@@ -24,7 +25,14 @@ function showError($message) {
 $student_id = $_SESSION['student_id'];
 
 // Get QR data and geolocation from POST request
-$qr_data = json_decode($_POST['qr_data'], true); // Decode JSON data from QR
+$qr_data = json_decode($_POST['qr_data'] ?? '', true);
+if (!is_array($qr_data)) {
+    showError("Invalid QR code payload.");
+}
+$qrCheck = verifyQrPayload($qr_data);
+if (!$qrCheck['valid']) {
+    showError($qrCheck['error']);
+}
 $geoLocation = $_POST['geoLocation']; // Get geolocation from POST
 $latitude = explode(',', $geoLocation)[0]; // Extract latitude
 $longitude = explode(',', $geoLocation)[1]; // Extract longitude
@@ -103,7 +111,7 @@ if (!$student) {
 }
 
 // Generate a 2-step verification code
-$verification_code = rand(100000, 999999); // Generate random verification code
+$verification_code = random_int(100000, 999999);
 $_SESSION['verification_code'] = $verification_code; // Store verification code in session
 $_SESSION['session_id'] = $qr_data['session_id']; // Store session_id in session
 

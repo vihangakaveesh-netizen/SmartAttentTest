@@ -1,6 +1,8 @@
 <?php
 session_start();
 include '../db.php';
+include '../security.php';
+sendSecurityHeaders();
 
 // Initialize error message
 $error_message = "";
@@ -12,58 +14,81 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $password = $_POST['password'];
 
     // Check student credentials
-    $query = "SELECT StudentID, FirstName, LastName FROM students WHERE Username = ? AND Password = ?";
+    $query = "SELECT StudentID, FirstName, LastName, Password FROM students WHERE Username = ?";
     $stmt = $conn->prepare($query);
-    $stmt->bind_param("ss", $username, $password);
+    $stmt->bind_param("s", $username);
     $stmt->execute();
     $result = $stmt->get_result();
 
     if ($result->num_rows > 0) {
         $row = $result->fetch_assoc();
-        $_SESSION['role'] = 'student';
-        $_SESSION['student_id'] = $row['StudentID'];
-        $_SESSION['name'] = $row['FirstName'] . ' ' . $row['LastName'];
-        header("Location: ../Student/studentDashboard.php");
-        exit();
+        if (verifyPasswordCompatible($password, $row['Password'])) {
+            if (needsLegacyUpgrade($row['Password'])) {
+                $newHash = password_hash($password, PASSWORD_BCRYPT);
+                $up = $conn->prepare("UPDATE students SET Password = ? WHERE StudentID = ?");
+                $up->bind_param("si", $newHash, $row['StudentID']);
+                $up->execute();
+            }
+            session_regenerate_id(true);
+            $_SESSION['role'] = 'student';
+            $_SESSION['student_id'] = $row['StudentID'];
+            $_SESSION['name'] = $row['FirstName'] . ' ' . $row['LastName'];
+            header("Location: ../Student/studentDashboard.php");
+            exit();
+        }
     }
 
     // Check teacher credentials
-    $query = "SELECT TeacherID, FirstName, LastName FROM teachers WHERE Username = ? AND Password = ?";
+    $query = "SELECT TeacherID, FirstName, LastName, Password FROM teachers WHERE Username = ?";
     $stmt = $conn->prepare($query);
-    $stmt->bind_param("ss", $username, $password);
+    $stmt->bind_param("s", $username);
     $stmt->execute();
     $result = $stmt->get_result();
 
     if ($result->num_rows > 0) {
         $row = $result->fetch_assoc();
-        $_SESSION['role'] = 'teacher';
-        $_SESSION['teacher_id'] = $row['TeacherID'];
-        $_SESSION['name'] = $row['FirstName'] . ' ' . $row['LastName'];
-        header("Location: ../Teacher/teacherDashboard.php");
-        exit();
+        if (verifyPasswordCompatible($password, $row['Password'])) {
+            if (needsLegacyUpgrade($row['Password'])) {
+                $newHash = password_hash($password, PASSWORD_BCRYPT);
+                $up = $conn->prepare("UPDATE teachers SET Password = ? WHERE TeacherID = ?");
+                $up->bind_param("si", $newHash, $row['TeacherID']);
+                $up->execute();
+            }
+            session_regenerate_id(true);
+            $_SESSION['role'] = 'teacher';
+            $_SESSION['teacher_id'] = $row['TeacherID'];
+            $_SESSION['name'] = $row['FirstName'] . ' ' . $row['LastName'];
+            header("Location: ../Teacher/teacherDashboard.php");
+            exit();
+        }
     }
 
     // Check management credentials
-    $query = "SELECT ManagementID, FirstName, LastName FROM management WHERE Username = ? AND Password = ?";
+    $query = "SELECT ManagementID, FirstName, LastName, Password FROM management WHERE Username = ?";
     $stmt = $conn->prepare($query);
-    $stmt->bind_param("ss", $username, $password);
+    $stmt->bind_param("s", $username);
     $stmt->execute();
     $result = $stmt->get_result();
 
     if ($result->num_rows > 0) {
         $row = $result->fetch_assoc();
-        $_SESSION['role'] = 'management';
-        $_SESSION['management_id'] = $row['ManagementID'];
-        $_SESSION['name'] = $row['FirstName'] . ' ' . $row['LastName'];
-        header("Location: ../Management/managementDashboard.php");
-        exit();
-    } else {
-        // If no user found
-        $error_message = "Invalid username or password.";
-    
-        // Show a JavaScript alert prompt
-        echo "<script>alert('Invalid username or password. Please try again.');</script>";
+        if (verifyPasswordCompatible($password, $row['Password'])) {
+            if (needsLegacyUpgrade($row['Password'])) {
+                $newHash = password_hash($password, PASSWORD_BCRYPT);
+                $up = $conn->prepare("UPDATE management SET Password = ? WHERE ManagementID = ?");
+                $up->bind_param("si", $newHash, $row['ManagementID']);
+                $up->execute();
+            }
+            session_regenerate_id(true);
+            $_SESSION['role'] = 'management';
+            $_SESSION['management_id'] = $row['ManagementID'];
+            $_SESSION['name'] = $row['FirstName'] . ' ' . $row['LastName'];
+            header("Location: ../Management/managementDashboard.php");
+            exit();
+        }
     }
+    $error_message = "Invalid username or password.";
+    echo "<script>alert('Invalid username or password. Please try again.');</script>";
 }
 ?>
 
