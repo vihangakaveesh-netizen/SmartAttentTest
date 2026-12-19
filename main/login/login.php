@@ -8,10 +8,13 @@ sendSecurityHeaders();
 $error_message = "";
 
 // Check if form is submitted
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
+if ($_SERVER["REQUEST_METHOD"] === "POST" && !verify_csrf()) {
+    http_response_code(400);
+    $error_message = "Your session expired or the form was tampered with. Please try again.";
+} elseif ($_SERVER["REQUEST_METHOD"] === "POST") {
     // Collect user credentials
-    $username = $_POST['username'];
-    $password = $_POST['password'];
+    $username = is_string($_POST['username'] ?? null) ? $_POST['username'] : '';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
 
     // Check student credentials
     $query = "SELECT StudentID, FirstName, LastName, Password FROM students WHERE Username = ?";
@@ -87,164 +90,163 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             exit();
         }
     }
-    $error_message = "Invalid username or password.";
-    echo "<script>alert('Invalid username or password. Please try again.');</script>";
+    $error_message = "Invalid username or password. Please try again.";
 }
-?>
 
+$csrf = csrf_token();
+$username_value = ($_SERVER["REQUEST_METHOD"] === "POST" && is_string($_POST['username'] ?? null)) ? $_POST['username'] : '';
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
    <meta charset="UTF-8">
    <meta http-equiv="X-UA-Compatible" content="IE=edge">
    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-   <title>Login</title>
+   <title>Login | SmartAttend</title>
    <style>
-/* General body styling */
+*, *::before, *::after { box-sizing: border-box; }
+
 body {
     margin: 0;
-    padding: 0;
-    font-family: 'Arial', sans-serif;
+    padding: 24px 16px;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
     background: linear-gradient(135deg, #74ebd5 0%, #ACB6E5 100%);
-    height: 100vh;
+    min-height: 100vh;
     display: flex;
     justify-content: center;
     align-items: center;
+    color: #1f2937;
 }
 
-/* Styling the section container */
 .form-container {
     background: #fff;
-    padding: 5%;
-    border-radius: 15px;
-    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
-    width: 30%;
-    max-width: 400px;
-    min-width: 280px;
+    padding: 32px 28px;
+    border-radius: 16px;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
+    width: 100%;
+    max-width: 420px;
     text-align: center;
 }
 
-/* Styling the form headings */
-h3 {
-    margin-bottom: 5%;
-    font-size: 2.2vw;
-    color: #333;
+.brand {
+    margin: 0 0 4px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #0a72b1;
 }
 
-/* Styling the input fields */
+h3 {
+    margin: 0 0 20px;
+    font-size: 1.6rem;
+    color: #111827;
+}
+
+label {
+    display: block;
+    text-align: left;
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin: 14px 0 6px;
+}
+
 input[type="text"],
 input[type="password"] {
-    width: 90%;
-    padding: 4%;
-    margin: 5% 0;
-    border: 1px solid #ddd;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid #d1d5db;
     border-radius: 8px;
-    font-size: 1.2vw;
-    transition: border-color 0.3s ease;
+    font-size: 1rem;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* Adding focus effects on input fields */
 input[type="text"]:focus,
 input[type="password"]:focus {
-    border-color: #74ebd5;
+    border-color: #4fb8c9;
+    box-shadow: 0 0 0 3px rgba(116, 235, 213, 0.35);
     outline: none;
 }
 
-/* Styling the submit button */
 input[type="submit"] {
-    width: 90%;
-    padding: 4%;
-    background: linear-gradient(135deg, #74ebd5 0%, #ACB6E5 100%);
+    width: 100%;
+    margin-top: 22px;
+    padding: 12px 14px;
+    background: linear-gradient(135deg, #3fb5a3 0%, #6f7fd6 100%);
     border: none;
     border-radius: 8px;
-    font-size: 1.5vw;
-    color: white;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #fff;
     cursor: pointer;
-    transition: background 0.3s ease;
+    transition: opacity 0.2s ease;
 }
 
-/* Submit button hover effect */
-input[type="submit"]:hover {
-    background: linear-gradient(135deg, #ACB6E5 0%, #74ebd5 100%);
-}
-
-/* Responsive styling for large devices (tablets) */
-@media (max-width: 1024px) {
-    .form-container {
-        width: 40%;
-    }
-    h3 {
-        font-size: 2.5vw;
-    }
-    input[type="text"], input[type="password"] {
-        font-size: 1.5vw;
-    }
-    input[type="submit"] {
-        font-size: 1.8vw;
-    }
-}
-
-/* Responsive styling for medium devices (phones) */
-@media (max-width: 768px) {
-    .form-container {
-        width: 50%;
-    }
-    h3 {
-        font-size: 4vw;
-    }
-    input[type="text"], input[type="password"] {
-        font-size: 2vw;
-    }
-    input[type="submit"] {
-        font-size: 2.5vw;
-    }
-}
-
-/* Responsive styling for small devices (small phones) */
-@media (max-width: 480px) {
-    .form-container {
-        width: 70%;
-    }
-    h3 {
-        font-size: 5vw;
-    }
-    input[type="text"], input[type="password"] {
-        font-size: 3.5vw;
-    }
-    input[type="submit"] {
-        font-size: 3.8vw;
-    }
-}
+input[type="submit"]:hover { opacity: 0.9; }
 
 .error-message {
-    color: red;
-    margin-bottom: 10px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    font-size: 0.92rem;
+    text-align: left;
 }
 
+.security-notice {
+    margin-top: 22px;
+    padding: 12px 14px;
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: #075985;
+    text-align: left;
+}
+
+.security-notice strong { display: block; margin-bottom: 4px; }
+
+@media (max-width: 480px) {
+    .form-container { padding: 24px 18px; }
+    h3 { font-size: 1.35rem; }
+}
    </style>
 </head>
 <body>
 
-<!-- Section for the login form -->
 <section class="form-container">
 
-   <!-- Form for user login -->
-   <form action="login.php" method="post">
+   <form action="login.php" method="post" autocomplete="on">
+      <p class="brand">SmartAttend</p>
       <h3>Login Now</h3>
-      
-      <!-- Input for user ID (student, lecturer, management) with validation to remove spaces -->
-      <input type="text" name="username" required placeholder="Enter your username" class="box" maxlength="50" oninput="this.value = this.value.replace(/\s/g, '')">
-      
-      <br>
 
-      <!-- Input for password with validation to remove spaces -->
-      <input type="password" name="password" required placeholder="Enter your password" class="box" maxlength="50" oninput="this.value = this.value.replace(/\s/g, '')">
-      
-      <br>
+      <?php if ($error_message !== ''): ?>
+         <div class="error-message" role="alert"><?php echo htmlspecialchars($error_message, ENT_QUOTES, 'UTF-8'); ?></div>
+      <?php endif; ?>
 
-      <!-- Submit button for the login form -->
+      <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8'); ?>">
+
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" required placeholder="Enter your username" class="box" maxlength="50"
+             value="<?php echo htmlspecialchars($username_value, ENT_QUOTES, 'UTF-8'); ?>"
+             oninput="this.value = this.value.replace(/\s/g, '')">
+
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" required placeholder="Enter your password" class="box" maxlength="50"
+             oninput="this.value = this.value.replace(/\s/g, '')">
+
       <input type="submit" value="Login Now" name="submit" class="btn">
    </form>
+
+   <div class="security-notice">
+      <strong>Security upgrades in this build</strong>
+      Attendance QR codes are HMAC-SHA256 signed and expire after 120 seconds, so screenshots cannot be reused.
+      Passwords are stored with Bcrypt; legacy accounts are re-hashed automatically on next login.
+      This form is protected by a per-session CSRF token.
+   </div>
 
 </section>
 
