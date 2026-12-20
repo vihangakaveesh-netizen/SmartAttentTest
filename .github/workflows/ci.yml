@@ -20,18 +20,42 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  php-lint:
+  backend:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/setup-node@v4
         with:
-          php-version: "8.2"
-      - run: find main -name '*.php' -not -path 'main/phpmailer/*' -not -path 'main/phpqrcode/*' -print0 | xargs -0 -n1 php -l
+          node-version: "20"
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - run: npm test
+      - run: npm run build
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - run: npm run build
+        env:
+          VITE_API_URL: https://smartattend-api.onrender.com
 
   docker:
     runs-on: ubuntu-latest
-    needs: [php-lint]
+    needs: [backend]
     steps:
       - uses: actions/checkout@v4
-      - run: docker build .
+      - run: docker build ./backend

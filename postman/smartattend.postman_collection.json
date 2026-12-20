@@ -1,0 +1,659 @@
+{
+  "info": {
+    "name": "SmartAttend - API Contract & Anti-Proxy Tests",
+    "description": "Contract tests for the SmartAttend NestJS API (backend/). Run in order: it logs in as the seeded demo teacher and student, creates an attendance session in Colombo, fetches a rotating HMAC-SHA256 QR token, and checks that tampered tokens, out-of-geofence scans, duplicate scans and role violations are all rejected before exporting the CSV.\n\nVariables: baseUrl (default http://localhost:3000, no /api suffix), demoPassword (DEMO_PASSWORD, default Demo@12345). Requires DEMO_SEED_ENABLED=true.\n\nEach run creates one new session (the API has no delete endpoint), so run it against local or demo databases only.\n\nNewman: npx newman run postman/smartattend.postman_collection.json --env-var \"baseUrl=http://localhost:3000\"",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "teacherEmail", "value": "teacher@demo.smartattend.app" },
+    { "key": "studentEmail", "value": "student@demo.smartattend.app" },
+    { "key": "demoPassword", "value": "Demo@12345" },
+    { "key": "teacherToken", "value": "" },
+    { "key": "studentToken", "value": "" },
+    { "key": "moduleId", "value": "" },
+    { "key": "sessionId", "value": "" },
+    { "key": "qrToken", "value": "" },
+    { "key": "tamperedQrToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Observability",
+      "item": [
+        {
+          "name": "GET /health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('API and database are up', function () {",
+                  "  var j = pm.response.json();",
+                  "  pm.expect(j.status).to.eql('ok');",
+                  "  pm.expect(j.database).to.eql('up');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+          }
+        },
+        {
+          "name": "GET /version",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('name, version and commit', function () {",
+                  "  var j = pm.response.json();",
+                  "  pm.expect(j.name).to.eql('smartattend-backend');",
+                  "  pm.expect(j.version).to.be.a('string').and.not.empty;",
+                  "  pm.expect(j).to.have.property('commit');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/version", "host": ["{{baseUrl}}"], "path": ["version"] }
+          }
+        },
+        {
+          "name": "GET /metrics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('uptime, counters and latency percentiles', function () {",
+                  "  var j = pm.response.json();",
+                  "  ['uptime_seconds', 'requests_total', 'errors_5xx_total', 'p50_ms', 'p95_ms'].forEach(function (k) {",
+                  "    pm.expect(j[k]).to.be.a('number');",
+                  "  });",
+                  "  pm.expect(j.p95_ms).to.be.at.least(j.p50_ms);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/metrics", "host": ["{{baseUrl}}"], "path": ["metrics"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Auth",
+      "item": [
+        {
+          "name": "Login rejects wrong password (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('generic message', function () { pm.expect(pm.response.json().message).to.eql('Invalid email or password'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{teacherEmail}}\",\n  \"password\": \"definitely-wrong\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Login rejects unknown fields (400, whitelist)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{teacherEmail}}\",\n  \"password\": \"{{demoPassword}}\",\n  \"role\": \"ADMIN\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Login as demo teacher",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "var j = pm.response.json();",
+                  "pm.test('TEACHER token issued', function () {",
+                  "  pm.expect(j.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(j.user.role).to.eql('TEACHER');",
+                  "  pm.expect(j.user).to.not.have.property('passwordHash');",
+                  "});",
+                  "if (j.accessToken) { pm.collectionVariables.set('teacherToken', j.accessToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{teacherEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Login as demo student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "var j = pm.response.json();",
+                  "pm.test('STUDENT token issued', function () {",
+                  "  pm.expect(j.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(j.user.role).to.eql('STUDENT');",
+                  "});",
+                  "if (j.accessToken) { pm.collectionVariables.set('studentToken', j.accessToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Sessions & Rotating QR",
+      "item": [
+        {
+          "name": "GET /api/modules",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "var list = pm.response.json();",
+                  "pm.test('seeded modules CS101 and IT202 exist', function () {",
+                  "  var codes = list.map(function (m) { return m.code; });",
+                  "  pm.expect(codes).to.include.members(['CS101', 'IT202']);",
+                  "});",
+                  "var cs101 = list.find(function (m) { return m.code === 'CS101'; });",
+                  "if (cs101) { pm.collectionVariables.set('moduleId', cs101.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{teacherToken}}", "type": "string" } ] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/modules", "host": ["{{baseUrl}}"], "path": ["api", "modules"] }
+          }
+        },
+        {
+          "name": "Student cannot create a session (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{studentToken}}", "type": "string" } ] },
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"moduleId\": \"{{moduleId}}\",\n  \"title\": \"Should not be created\",\n  \"lat\": 6.9271,\n  \"lng\": 79.8612\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/sessions", "host": ["{{baseUrl}}"], "path": ["api", "sessions"] }
+          }
+        },
+        {
+          "name": "POST /api/sessions (teacher, Colombo, 100 m)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', function () { pm.response.to.have.status(201); });",
+                  "var j = pm.response.json();",
+                  "pm.test('active session with geofence', function () {",
+                  "  pm.expect(j.id).to.match(/^[0-9a-f-]{36}$/);",
+                  "  pm.expect(j.active).to.eql(true);",
+                  "  pm.expect(j.radiusMeters).to.eql(100);",
+                  "  pm.expect(j.lat).to.eql(6.9271);",
+                  "});",
+                  "if (j.id) { pm.collectionVariables.set('sessionId', j.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{teacherToken}}", "type": "string" } ] },
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"moduleId\": \"{{moduleId}}\",\n  \"title\": \"Postman QA lecture {{$timestamp}}\",\n  \"lat\": 6.9271,\n  \"lng\": 79.8612,\n  \"radiusMeters\": 100\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/sessions", "host": ["{{baseUrl}}"], "path": ["api", "sessions"] }
+          }
+        },
+        {
+          "name": "GET /api/sessions/:id/qr-token (rotating HMAC token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "var j = pm.response.json();",
+                  "pm.test('token is base64url payload + 64-hex HMAC-SHA256 signature', function () {",
+                  "  pm.expect(j.token).to.match(/^[A-Za-z0-9_-]+\\.[0-9a-f]{64}$/);",
+                  "});",
+                  "pm.test('TTL is 120s and expiry is in the future', function () {",
+                  "  pm.expect(j.ttlSeconds).to.eql(120);",
+                  "  var ms = new Date(j.expiresAt).getTime() - Date.now();",
+                  "  pm.expect(ms).to.be.within(0, 125000);",
+                  "});",
+                  "if (j.token) {",
+                  "  pm.collectionVariables.set('qrToken', j.token);",
+                  "  var last = j.token.slice(-1);",
+                  "  pm.collectionVariables.set('tamperedQrToken', j.token.slice(0, -1) + (last === '0' ? '1' : '0'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{teacherToken}}", "type": "string" } ] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/sessions/{{sessionId}}/qr-token", "host": ["{{baseUrl}}"], "path": ["api", "sessions", "{{sessionId}}", "qr-token"] }
+          }
+        },
+        {
+          "name": "Every fetch yields a different token (nonce)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('token differs from the previous one', function () {",
+                  "  pm.expect(pm.response.json().token).to.not.eql(pm.collectionVariables.get('qrToken'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{teacherToken}}", "type": "string" } ] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/sessions/{{sessionId}}/qr-token", "host": ["{{baseUrl}}"], "path": ["api", "sessions", "{{sessionId}}", "qr-token"] }
+          }
+        },
+        {
+          "name": "Student cannot fetch a QR token (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{studentToken}}", "type": "string" } ] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/sessions/{{sessionId}}/qr-token", "host": ["{{baseUrl}}"], "path": ["api", "sessions", "{{sessionId}}", "qr-token"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Scan Validation",
+      "item": [
+        {
+          "name": "Scan without token is rejected (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{qrToken}}\",\n  \"lat\": 6.9271,\n  \"lng\": 79.8612\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/attendance/scan", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "scan"] }
+          }
+        },
+        {
+          "name": "Tampered QR signature is rejected (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('signature error', function () { pm.expect(pm.response.json().message).to.eql('QR code signature is invalid'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{studentToken}}", "type": "string" } ] },
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{tamperedQrToken}}\",\n  \"lat\": 6.9271,\n  \"lng\": 79.8612,\n  \"deviceId\": \"postman-device-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/attendance/scan", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "scan"] }
+          }
+        },
+        {
+          "name": "Malformed QR token is rejected (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('malformed error', function () { pm.expect(pm.response.json().message).to.eql('QR code is not valid'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{studentToken}}", "type": "string" } ] },
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"not-a-signed-token\",\n  \"lat\": 6.9271,\n  \"lng\": 79.8612\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/attendance/scan", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "scan"] }
+          }
+        },
+        {
+          "name": "Out-of-range coordinates fail validation (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('class-validator messages returned', function () { pm.expect(pm.response.json().message).to.be.an('array').that.is.not.empty; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{studentToken}}", "type": "string" } ] },
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{qrToken}}\",\n  \"lat\": 200,\n  \"lng\": 79.8612\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/attendance/scan", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "scan"] }
+          }
+        },
+        {
+          "name": "Scan from Kandy is outside the geofence (not recorded)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', function () { pm.response.to.have.status(201); });",
+                  "var j = pm.response.json();",
+                  "pm.test('not recorded, outside geofence', function () {",
+                  "  pm.expect(j.recorded).to.eql(false);",
+                  "  pm.expect(j.withinGeofence).to.eql(false);",
+                  "  pm.expect(j.radiusMeters).to.eql(100);",
+                  "});",
+                  "pm.test('Haversine distance Colombo -> Kandy is roughly 94 km', function () {",
+                  "  pm.expect(j.distanceMeters).to.be.within(90000, 100000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{studentToken}}", "type": "string" } ] },
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{qrToken}}\",\n  \"lat\": 7.2906,\n  \"lng\": 80.6337,\n  \"deviceId\": \"postman-device-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/attendance/scan", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "scan"] }
+          }
+        },
+        {
+          "name": "Valid scan inside the classroom is recorded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', function () { pm.response.to.have.status(201); });",
+                  "var j = pm.response.json();",
+                  "pm.test('recorded inside geofence', function () {",
+                  "  pm.expect(j.recorded).to.eql(true);",
+                  "  pm.expect(j.withinGeofence).to.eql(true);",
+                  "  pm.expect(j.distanceMeters).to.be.below(100);",
+                  "  pm.expect(j.message).to.eql('Attendance recorded');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{studentToken}}", "type": "string" } ] },
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{qrToken}}\",\n  \"lat\": 6.9273,\n  \"lng\": 79.8613,\n  \"deviceId\": \"postman-device-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/attendance/scan", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "scan"] }
+          }
+        },
+        {
+          "name": "Duplicate scan is rejected (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('duplicate message', function () { pm.expect(pm.response.json().message).to.eql('Attendance already recorded for this session'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{studentToken}}", "type": "string" } ] },
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{qrToken}}\",\n  \"lat\": 6.9273,\n  \"lng\": 79.8613,\n  \"deviceId\": \"postman-device-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/attendance/scan", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "scan"] }
+          }
+        },
+        {
+          "name": "Teacher session shows one attendee",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('attendeeCount is 1', function () { pm.expect(pm.response.json().attendeeCount).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{teacherToken}}", "type": "string" } ] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/sessions/{{sessionId}}", "host": ["{{baseUrl}}"], "path": ["api", "sessions", "{{sessionId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Reporting",
+      "item": [
+        {
+          "name": "Student cannot export CSV (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{studentToken}}", "type": "string" } ] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/attendance/export.csv", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "export.csv"] }
+          }
+        },
+        {
+          "name": "GET /api/attendance/export.csv (teacher, Power BI)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('CSV attachment headers', function () {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');",
+                  "  pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attendance-export.csv');",
+                  "});",
+                  "pm.test('header row and the new record', function () {",
+                  "  var text = pm.response.text();",
+                  "  var header = text.replace(/^\\uFEFF/, '').split(/\\r?\\n/)[0];",
+                  "  pm.expect(header).to.include('record_id');",
+                  "  pm.expect(header).to.include('flagged_proxy');",
+                  "  pm.expect(text).to.include(pm.collectionVariables.get('sessionId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{teacherToken}}", "type": "string" } ] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/attendance/export.csv", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "export.csv"] }
+          }
+        }
+      ]
+    }
+  ]
+}

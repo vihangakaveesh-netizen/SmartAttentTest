@@ -1,0 +1,76 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(STUDENT)
+  createdAt    DateTime @default(now())
+
+  sessions AttendanceSession[]
+  records  AttendanceRecord[]
+}
+
+model CourseModule {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String
+  createdAt DateTime @default(now())
+
+  sessions AttendanceSession[]
+}
+
+model AttendanceSession {
+  id           String   @id @default(uuid())
+  title        String
+  moduleId     String
+  teacherId    String
+  lat          Float
+  lng          Float
+  radiusMeters Int      @default(100)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  module  CourseModule       @relation(fields: [moduleId], references: [id])
+  teacher User               @relation(fields: [teacherId], references: [id])
+  records AttendanceRecord[]
+
+  @@index([teacherId])
+  @@index([moduleId])
+}
+
+model AttendanceRecord {
+  id             String   @id @default(uuid())
+  sessionId      String
+  studentId      String
+  lat            Float
+  lng            Float
+  distanceMeters Float
+  withinGeofence Boolean
+  flaggedProxy   Boolean  @default(false)
+  flagReason     String?
+  ipAddress      String?
+  deviceId       String?
+  createdAt      DateTime @default(now())
+
+  session AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student User              @relation(fields: [studentId], references: [id])
+
+  @@unique([sessionId, studentId])
+  @@index([sessionId, ipAddress])
+  @@index([sessionId, deviceId])
+}

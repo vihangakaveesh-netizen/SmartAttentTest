@@ -1,27 +1,23 @@
 services:
   - type: web
-    name: smartattend-web
+    name: smartattend-api
     runtime: docker
     plan: free
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
-    healthCheckPath: /main/health.php
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
     envVars:
-      - key: DB_HOST
+      - key: DATABASE_URL
         sync: false
-      - key: DB_PORT
-        value: "4000"
-      - key: DB_NAME
-        value: smartattendtest
-      - key: DB_USER
-        sync: false
-      - key: DB_PASS
-        sync: false
-      - key: DB_SSL
-        value: "true"
-      - key: SMTP_USERNAME
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
+      - key: JWT_SECRET
+        generateValue: true
       - key: QR_HMAC_SECRET
         generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: DEMO_SEED_ENABLED
+        value: "true"
+      - key: DEMO_PASSWORD
+        value: "Demo@12345"
+      - key: MAX_SCANS_PER_IP
+        value: "5"
